@@ -54,7 +54,7 @@ Item 自体は本文を持たないため、「思いついた内容を書き留
 Item の詳細では、以下を表示する。
 
 - タイトル / status / 期限 / 重要度 / タグ / 繰り返し
-- ID とページの URL をコピーするボタン（[08-todo-management.md](08-todo-management.md) 8.4）
+- ID とページの URL をコピーするメニュー（「⋯」。[08-todo-management.md](08-todo-management.md) 8.4）
 - メモ（`Item.note`。日付を持たない覚え書き。[02-data-model.md](02-data-model.md) 2.3）
 - 紐づく Section の一覧（日付昇順、同一日付内は `position` 昇順）
 - 繰り返し中なら、同じ系列の過去オカレンス
