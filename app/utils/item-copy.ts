@@ -1,5 +1,32 @@
 import type { ItemDto } from '~~/shared/types/item'
 
+/** タスクを指すものとして写せる種類。`id` は ID だけ、`url` はそのページの URL。 */
+export type ItemReferenceKind = 'id' | 'url'
+
+/** 操作の結果を伝えるときの名前。Item が持つ URL 欄と紛れないよう「ページの」を付ける。 */
+export const ITEM_REFERENCE_LABELS: Record<ItemReferenceKind, string> = {
+  id: 'ID',
+  url: 'ページのURL',
+}
+
+/**
+ * タスクを指す文字列（ID・ページの URL）を作る。
+ *
+ * ブラウザで開く・コーディングエージェントに渡す、といったアプリの外で使う
+ * ためのもの。そのまま貼って使えるよう、余計な文字は付けず1行に1件だけ並べる。
+ *
+ * @param origin このアプリの置き場（`https://example.vercel.app`）
+ */
+export function composeItemReferenceText(
+  items: Pick<ItemDto, 'id'>[],
+  kind: ItemReferenceKind,
+  origin: string,
+): string {
+  return items
+    .map(({ id }) => (kind === 'id' ? id : `${origin}/items/${id}`))
+    .join('\n')
+}
+
 /** コピーに要るのはこの2つだけ。ローカルの Item からも詳細からも渡せる。 */
 type Copyable = Pick<ItemDto, 'title' | 'body'>
 

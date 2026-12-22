@@ -16,6 +16,7 @@ import {
 } from '~~/shared/types/item'
 import type { Recurrence } from '~~/shared/types/recurrence'
 import { describeRecurrence } from '~~/shared/utils/recurrence'
+import type { ItemReferenceKind } from '~/utils/item-copy'
 import { formatAppDate, isAppDate } from '~~/shared/utils/date'
 
 const props = defineProps<{
@@ -418,6 +419,17 @@ async function copy() {
   const written = await writeToClipboard(composeItemCopyText([source]))
 
   if (written) notify('コピーした')
+  else actionError.value = 'コピーできませんでした'
+}
+
+/** このタスクの ID・ページの URL を写す。アプリの外からこのタスクを指すためのもの。 */
+async function copyReference(kind: ItemReferenceKind) {
+  actionError.value = null
+  const written = await writeToClipboard(
+    composeItemReferenceText([{ id: id.value }], kind, location.origin),
+  )
+
+  if (written) notify(`${ITEM_REFERENCE_LABELS[kind]}をコピーした`)
   else actionError.value = 'コピーできませんでした'
 }
 
@@ -1002,6 +1014,27 @@ async function removeSection(section: SectionDto) {
               @click="patch({ dueAt: null })"
             >
               外す
+            </button>
+          </div>
+        </div>
+
+        <!--
+          このタスクを外から指すためのもの（ブラウザで開く、エージェントに
+          渡す）。ID は読むものではないので、値は出さずに写すボタンだけ置く。
+        -->
+        <div class="meta__row">
+          <span class="meta__label">コピー</span>
+          <div class="meta__values">
+            <button type="button" class="chip" aria-label="IDをコピー" @click="copyReference('id')">
+              ID
+            </button>
+            <button
+              type="button"
+              class="chip"
+              aria-label="ページのURLをコピー"
+              @click="copyReference('url')"
+            >
+              ページのURL
             </button>
           </div>
         </div>
