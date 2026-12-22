@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeItemCopyText } from '~/utils/item-copy'
+import { composeItemCopyText, composeItemReferenceText } from '~/utils/item-copy'
 
 describe('composeItemCopyText', () => {
   it('1件は、1行目タイトル・2行目以降が本文（追加の入力と同じ形）', () => {
@@ -32,5 +32,28 @@ describe('composeItemCopyText', () => {
 
   it('対象が無ければ空', () => {
     expect(composeItemCopyText([])).toBe('')
+  })
+})
+
+describe('composeItemReferenceText', () => {
+  const origin = 'https://example.com'
+
+  it('ID だけを返す（そのまま貼って使えるよう、何も付けない）', () => {
+    expect(composeItemReferenceText([{ id: 'a' }], 'id', origin)).toBe('a')
+  })
+
+  it('URL は詳細画面を指す', () => {
+    expect(composeItemReferenceText([{ id: 'a' }], 'url', origin)).toBe(
+      'https://example.com/items/a',
+    )
+  })
+
+  it('複数件は1行に1件ずつ、渡した順に並べる', () => {
+    const items = [{ id: 'b' }, { id: 'a' }]
+
+    expect(composeItemReferenceText(items, 'id', origin)).toBe('b\na')
+    expect(composeItemReferenceText(items, 'url', origin)).toBe(
+      'https://example.com/items/b\nhttps://example.com/items/a',
+    )
   })
 })

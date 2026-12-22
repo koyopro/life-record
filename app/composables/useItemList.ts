@@ -16,7 +16,12 @@ import type { DueCondition, ListView } from '~~/shared/types/smart-list'
 import { matchesDue } from '~~/shared/utils/smart-list'
 import type { Recurrence } from '~~/shared/types/recurrence'
 import { writeToClipboard } from '~/utils/clipboard'
-import { composeItemCopyText } from '~/utils/item-copy'
+import {
+  composeItemCopyText,
+  composeItemReferenceText,
+  ITEM_REFERENCE_LABELS,
+  type ItemReferenceKind,
+} from '~/utils/item-copy'
 import { buildItemDraft } from '~/utils/item-draft'
 import { groupItems, nextFocusAfterRemoval } from '~/utils/item-order'
 import { endOfAppDay, startOfAppDay } from '~~/shared/utils/date'
@@ -554,6 +559,33 @@ export function useItemList(options: Options) {
   }
 
   /**
+   * タスクの ID・ページの URL をクリップボードへ写す（操作シート）。
+   *
+   * 対象は呼ぶ側から受け取る。長押しした1件のためにカーソルやチェックを
+   * 動かして待つと、書き込みが操作の流れから離れてしまうため。
+   */
+  async function copyReference(targetItems: ItemDto[], kind: ItemReferenceKind) {
+    if (targetItems.length === 0) return
+
+    errorMessage.value = null
+    const written = await writeToClipboard(
+      composeItemReferenceText(targetItems, kind, location.origin),
+    )
+
+    if (!written) {
+      errorMessage.value = 'コピーできませんでした'
+      return
+    }
+
+    const label = ITEM_REFERENCE_LABELS[kind]
+    showTransientMessage(
+      targetItems.length === 1
+        ? `${label}をコピーした`
+        : `${targetItems.length}件の${label}をコピーした`,
+    )
+  }
+
+  /**
    * Item を追加する。
    *
    * 応答を待たずに一覧へ出す。組み立ては buildItemDraft に任せる
@@ -635,6 +667,7 @@ export function useItemList(options: Options) {
     applyTags,
     undo,
     copy,
+    copyReference,
     create,
     refresh,
   }

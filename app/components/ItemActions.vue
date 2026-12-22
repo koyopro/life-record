@@ -3,6 +3,7 @@ import type { ItemList } from '~/composables/useItemList'
 import type { Shortcut } from '~/composables/useShortcuts'
 import type { ItemDto } from '~~/shared/types/item'
 import type { Recurrence } from '~~/shared/types/recurrence'
+import type { ItemReferenceKind } from '~/utils/item-copy'
 import { describeUrlOpen, openableUrls } from '~/utils/item-url'
 import { hasTextSelection } from '~/utils/keyboard-surface'
 
@@ -460,6 +461,16 @@ function openFromSheet() {
   return fromSheet(() => target && props.open(target))
 }
 
+/**
+ * ID・ページの URL を写す。何も変えない操作なので、カーソルもチェックも
+ * 動かさない（`fromSheet` を通さない）。押した流れのまま書き込む。
+ */
+function copyFromSheet(kind: ItemReferenceKind) {
+  const targets = sheetItems.value
+  sheetFor.value = null
+  return list.value.copyReference(targets, kind)
+}
+
 /** チェックしたタスクをまとめて完了にする（完了側を見ているときは戻す）。 */
 function completeSelection() {
   return props.completed ? list.value.setStatus('backlog') : list.value.complete()
@@ -526,6 +537,7 @@ defineExpose({ toggleComplete, openSheet, showHelp })
     @tags="fromSheet(() => openTags(false))"
     @recurrence="fromSheet(() => (recurrenceOpen = true))"
     @open="openFromSheet"
+    @copy="copyFromSheet"
     @remove="fromSheet(() => remove())"
   />
 

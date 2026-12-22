@@ -16,6 +16,7 @@ import {
 } from '~~/shared/types/item'
 import type { Recurrence } from '~~/shared/types/recurrence'
 import { describeRecurrence } from '~~/shared/utils/recurrence'
+import type { ItemReferenceKind } from '~/utils/item-copy'
 import { formatAppDate, isAppDate } from '~~/shared/utils/date'
 
 const props = defineProps<{
@@ -421,6 +422,18 @@ async function copy() {
   else actionError.value = 'コピーできませんでした'
 }
 
+/** このタスクの ID・ページの URL を写す。アプリの外からこのタスクを指すためのもの。 */
+async function copyReference(kind: ItemReferenceKind) {
+  moreMenuOpen.value = false
+  actionError.value = null
+  const written = await writeToClipboard(
+    composeItemReferenceText([{ id: id.value }], kind, location.origin),
+  )
+
+  if (written) notify(`${ITEM_REFERENCE_LABELS[kind]}をコピーした`)
+  else actionError.value = 'コピーできませんでした'
+}
+
 /**
  * メタデータを変える。
  *
@@ -472,6 +485,8 @@ async function applyRecurrence(value: Recurrence | null) {
 // 「詳細を追加」から選んだときだけ、その場で入力欄・ダイアログを出す。
 
 const detailMenuOpen = ref(false)
+/** 「⋯」メニュー。たまにしか使わない操作（ID・URL のコピー）を入れておく。 */
+const moreMenuOpen = ref(false)
 /** URL 欄を出すか。値があれば常に出す。無くても「詳細を追加」から開いたら出す。 */
 const urlFieldOpen = ref(false)
 const showUrlRow = computed(() => Boolean(item.value?.url) || urlFieldOpen.value)
@@ -481,7 +496,14 @@ const showNote = computed(() => Boolean(item.value?.note) || noteFieldOpen.value
 
 function toggleDetailMenu() {
   priorityOpen.value = false
+  moreMenuOpen.value = false
   detailMenuOpen.value = !detailMenuOpen.value
+}
+
+function toggleMoreMenu() {
+  priorityOpen.value = false
+  detailMenuOpen.value = false
+  moreMenuOpen.value = !moreMenuOpen.value
 }
 
 function openRecurrenceFromMenu() {
@@ -520,6 +542,7 @@ const detailOptions = computed(() => {
 watch(id, () => {
   priorityOpen.value = false
   detailMenuOpen.value = false
+  moreMenuOpen.value = false
   urlFieldOpen.value = false
   noteFieldOpen.value = false
 })
@@ -548,9 +571,10 @@ useShortcuts(
             label: '一覧へ戻る',
             group: 'その他',
             run: () => {
-              if (priorityOpen.value || detailMenuOpen.value) {
+              if (priorityOpen.value || detailMenuOpen.value || moreMenuOpen.value) {
                 priorityOpen.value = false
                 detailMenuOpen.value = false
+                moreMenuOpen.value = false
                 return
               }
               void navigateTo(listOrigin.value)
@@ -908,29 +932,71 @@ async function removeSection(section: SectionDto) {
             両方設定済みなら足すものが無いので出さない。
             専用の行にすると縦に嵩むので、状態と同じ行の右端に置く。
           -->
-          <div v-if="detailOptions.length" class="meta__add-wrap">
-            <button
-              type="button"
-              class="meta__add"
-              aria-haspopup="menu"
-              :aria-expanded="detailMenuOpen"
-              @click="toggleDetailMenu"
-            >
-              詳細を追加 <span aria-hidden="true">▾</span>
-            </button>
-            <div v-if="detailMenuOpen" class="meta__add-backdrop" @click="detailMenuOpen = false" />
-            <ul v-if="detailMenuOpen" class="meta__add-menu" role="menu">
-              <li v-for="option in detailOptions" :key="option.key">
-                <button
-                  type="button"
-                  class="meta__add-option"
-                  role="menuitem"
-                  @click="option.run()"
-                >
-                  {{ option.label }}
-                </button>
-              </li>
-            </ul>
+          <div class="meta__side">
+            <div v-if="detailOptions.length" class="meta__add-wrap">
+              <button
+                type="button"
+                class="meta__add"
+                aria-haspopup="menu"
+                :aria-expanded="detailMenuOpen"
+                @click="toggleDetailMenu"
+              >
+                詳細を追加 <span aria-hidden="true">▾</span>
+              </button>
+              <div v-if="detailMenuOpen" class="meta__add-backdrop" @click="detailMenuOpen = false" />
+              <ul v-if="detailMenuOpen" class="meta__add-menu" role="menu">
+                <li v-for="option in detailOptions" :key="option.key">
+                  <button
+                    type="button"
+                    class="meta__add-option"
+                    role="menuitem"
+                    @click="option.run()"
+                  >
+                    {{ option.label }}
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <!--
+              このタスクを外から指すためのもの（ブラウザで開く、エージェントに
+              渡す）。たまにしか使わないので、常設の行にせず畳んでおく。
+            -->
+            <div class="meta__add-wrap">
+              <button
+                type="button"
+                class="meta__more"
+                aria-label="その他の操作"
+                aria-haspopup="menu"
+                :aria-expanded="moreMenuOpen"
+                @click="toggleMoreMenu"
+              >
+                <span aria-hidden="true">⋯</span>
+              </button>
+              <div v-if="moreMenuOpen" class="meta__add-backdrop" @click="moreMenuOpen = false" />
+              <ul v-if="moreMenuOpen" class="meta__add-menu meta__add-menu--end" role="menu">
+                <li>
+                  <button
+                    type="button"
+                    class="meta__add-option"
+                    role="menuitem"
+                    @click="copyReference('id')"
+                  >
+                    IDをコピー
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    class="meta__add-option"
+                    role="menuitem"
+                    @click="copyReference('url')"
+                  >
+                    ページのURLをコピー
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
 
@@ -1469,7 +1535,31 @@ async function removeSection(section: SectionDto) {
  */
 .meta__add-wrap {
   position: relative;
+}
+
+/* 状態と同じ行の右端に寄せる、「詳細を追加」と「⋯」 */
+.meta__side {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
   margin-left: auto;
+}
+
+.meta__more {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text-muted);
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.meta__more:hover,
+.meta__more:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .meta__add {
@@ -1501,6 +1591,13 @@ async function removeSection(section: SectionDto) {
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
+}
+
+/* 右端のボタンから開くので、右をそろえて画面の外へ出さない */
+.meta__add-menu--end {
+  left: auto;
+  right: 0;
+  white-space: nowrap;
 }
 
 .meta__add-option {

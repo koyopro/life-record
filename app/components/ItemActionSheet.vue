@@ -8,6 +8,7 @@ import {
   type ItemStatus,
   type Priority,
 } from '~~/shared/types/item'
+import type { ItemReferenceKind } from '~/utils/item-copy'
 
 /**
  * タスクの操作をまとめたシート（docs/08-todo-management.md 8.4）。
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   recurrence: []
   postpone: []
   open: []
+  copy: [kind: ItemReferenceKind]
   remove: []
   close: []
 }>()
@@ -118,6 +120,14 @@ const priority = computed(() => shared((item) => item.priority))
       >
         詳細を開く
       </button>
+      <div class="sheet__row" role="group" aria-label="コピー">
+        <button type="button" class="sheet__choice" @click="emit('copy', 'id')">
+          IDをコピー
+        </button>
+        <button type="button" class="sheet__choice" @click="emit('copy', 'url')">
+          ページのURLをコピー
+        </button>
+      </div>
       <button
         type="button"
         class="sheet__action sheet__action--danger"
