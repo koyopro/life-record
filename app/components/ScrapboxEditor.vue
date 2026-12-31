@@ -3600,7 +3600,9 @@ defineExpose({
 }
 
 .editor :deep(.sb-image) {
-  max-width: 100%;
+  /* 横長の画像は高さの頭打ちでは縮まないので、幅でも抑える。
+     狭い画面では画面の幅まで。小さい画像は引き伸ばさない */
+  max-width: min(100%, 400px);
   /* 押すと拡大する（onLineClick）。押せることが分かるようにする */
   cursor: zoom-in;
   /* 縦長の画像が場所を取りすぎないよう、高さで頭打ちにする。
@@ -3615,13 +3617,9 @@ defineExpose({
   cursor: pointer;
 }
 
-/* note の記事の OGP 画像。横長なので高さの頭打ちでは縮まず、幅で抑える */
-.editor :deep(.sb-image--card) {
-  width: 400px;
-}
-
 .editor :deep(.sb-image--large) {
   width: 100%;
+  max-width: 100%;
   /* `[[画像URL]]` は「横幅いっぱいで出す」記法なので、高さの頭打ち
      （.sb-image の max-height）は外す。幅を決めたまま高さだけ縮めると、
      縦横比が変わって潰れて見えるため。縦長の画像は 300px を超えて伸びる */

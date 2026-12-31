@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { fetchOgImage, isNoteImageUrl, ogImageFrom } from '~~/server/utils/note-og-image'
-import { parseScrapbox } from '~~/shared/utils/scrapbox/parse'
-import { renderLine } from '~~/shared/utils/scrapbox/render'
 import { imageUrlFromPaste } from '~/utils/paste-link'
 
 /** note の記事の OGP 画像（docs/11-scrapbox-notation.md 11.7「note の記事」）。 */
@@ -36,17 +34,6 @@ describe('imageUrlFromPaste（note）', () => {
     `記事 ${PAGE}`,
   ])('記事以外は対象にしない: %s', (url) => {
     expect(imageUrlFromPaste(url, '')).toBeNull()
-  })
-})
-
-describe('note の記事へのリンク画像の表示', () => {
-  const path = '/images/1cd32410-111a-47c0-8c63-436a42f376d6.png'
-  const render = (text: string) => renderLine(parseScrapbox(text)[0]!)
-
-  it('リンク先が note の記事のときだけ小さく出す', () => {
-    expect(render(`[${path} ${PAGE}]`)).toContain('sb-image--card')
-    expect(render(`[${path} https://x.com/a/status/1]`)).not.toContain('sb-image--card')
-    expect(render(`[${path}]`)).not.toContain('sb-image--card')
   })
 })
 
