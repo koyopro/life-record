@@ -40,3 +40,9 @@ export interface ImageUploadDto {
   /** PUT のときに送る Content-Type。署名に含まれるため変えられない。 */
   contentType: string
 }
+
+/** 貼った URL から作った画像（`POST /api/link-images`）。 */
+export interface LinkImageDto {
+  /** 本文に書くパス（`/images/<ID>.png`）。 */
+  path: string
+}

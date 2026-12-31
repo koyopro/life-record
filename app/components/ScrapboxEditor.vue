@@ -19,6 +19,7 @@ import {
   parseScrapbox,
 } from '~~/shared/utils/scrapbox/parse'
 import type { Line } from '~~/shared/utils/scrapbox/types'
+import type { LinkImageDto } from '~~/shared/types/image'
 import {
   iconInsertion,
   insertIconAt,
@@ -42,7 +43,8 @@ import {
   searchItemsForLink,
 } from '~/utils/item-link'
 import { writeToClipboard } from '~/utils/clipboard'
-import { bracketPastedUrl } from '~/utils/paste-link'
+import { bracketPastedUrl, imageUrlFromPaste } from '~/utils/paste-link'
+import { caretAfterLinkImage, replaceWithLinkImage } from '~/utils/link-image'
 import { emojiTriggerAt } from '~/utils/emoji-trigger'
 import {
   clampColumn,
@@ -2333,6 +2335,66 @@ async function resumeEditing(at: CaretPosition, lines: string[]) {
   await activate(at.index, at.offset, next)
 }
 
+// --- X のポスト（docs/11-scrapbox-notation.md 11.7「X のポスト」） ---------
+
+const { browserOnline } = useOnline()
+/** スクショを撮っている数。続けて貼ったときにまとめて数える。 */
+const capturing = ref(0)
+const captureError = ref('')
+
+/**
+ * ポストのスクショを撮り、本文の URL を `[画像 URL]` に置き換える。
+ *
+ * 撮れなければ URL がそのまま残る。撮れるまでに URL が消されていたら、
+ * 要らなくなったということなので何もしない。
+ */
+async function captureLinkImage(url: string, index: number) {
+  capturing.value += 1
+  captureError.value = ''
+
+  let path: string
+  try {
+    const shot = await $fetch<LinkImageDto>('/api/link-images', {
+      method: 'POST',
+      body: { url },
+    })
+    path = shot.path
+  } catch (e) {
+    captureError.value =
+      (e as { data?: { message?: string } }).data?.message ??
+      'ポストのスクショを撮れませんでした'
+    return
+  } finally {
+    capturing.value -= 1
+  }
+
+  // 変換中に入力欄を書き換えると変換が壊れるので、確定を待つ
+  if (composing.value) await until(() => !composing.value)
+  if (locked.value) return
+
+  const replaced = replaceWithLinkImage(rawLines.value, url, path, index)
+  if (!replaced) return
+
+  // 別の行を書いているなら、行数は変わらないので手元には触らない
+  const caret = activeIndex.value === replaced.index ? caretNow() : null
+  commit(replaced.lines)
+  if (!caret) return
+
+  await resumeEditing(caretAfterLinkImage(caret, replaced), replaced.lines)
+  await revealAfterImages()
+}
+
+/** 条件が成り立つまで待つ。 */
+function until(condition: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = watch(condition, (met) => {
+      if (!met) return
+      stop()
+      resolve()
+    })
+  })
+}
+
 // --- 埋め込み（docs/11-scrapbox-notation.md 11.12） ----------------------
 //
 // 任意の外部ページを本文に埋め込む。記法（`iframe:URL`）は手で書いてもよいが、
@@ -2516,13 +2578,23 @@ function onPaste(event: ClipboardEvent) {
    * ならない。そこでは貼ったまま入れる。
    */
   const lineType = activeLine.value?.type
+  const readsNotation =
+    activeIndex.value !== null && lineType !== 'codeHeader' && lineType !== 'codeBody'
   const bracketed =
-    text && activeIndex.value !== null && lineType !== 'codeHeader' && lineType !== 'codeBody'
-      ? bracketPastedUrl(text, activeText.value)
-      : null
+    text && readsNotation ? bracketPastedUrl(text, activeText.value) : null
   if (bracketed) {
     event.preventDefault()
     insertAtCaret(bracketed)
+    return
+  }
+
+  /*
+   * 空の行に X のポストの URL を貼ったら、スクショを撮って画像にする。
+   * URL はブラウザに任せてそのまま入れ、撮れてから置き換える。
+   */
+  const imageUrl = text && readsNotation ? imageUrlFromPaste(text, activeText.value) : null
+  if (imageUrl && browserOnline.value) {
+    void captureLinkImage(imageUrl, activeIndex.value!)
     return
   }
 
@@ -2768,6 +2840,12 @@ defineExpose({
       </button>
       <span v-if="images.errorMessage.value" class="editor__error" role="alert">
         {{ images.errorMessage.value }}
+      </span>
+      <span v-if="capturing > 0" class="editor__status" role="status">
+        ポストのスクショを撮っています…
+      </span>
+      <span v-else-if="captureError" class="editor__error" role="alert">
+        {{ captureError }}
       </span>
       <input
         ref="filePicker"
@@ -3021,6 +3099,11 @@ defineExpose({
 .editor__image:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.editor__status {
+  color: var(--text-muted);
+  font-size: 0.75rem;
 }
 
 .editor__error {
