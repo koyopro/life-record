@@ -1,3 +1,4 @@
+import { isNoteArticleUrl } from '../note-article'
 import { parseScrapbox } from './parse'
 import type { IframeNode, Inline, Line, PageLinkNode } from './types'
 
@@ -183,7 +184,13 @@ function renderNode(node: Inline, options: RenderOptions): string {
     case 'image': {
       const src = safeUrl(node.src)
       if (!src) return escapeHtml(node.src)
-      const classes = node.large ? 'sb-image sb-image--large' : 'sb-image'
+      // note の記事へのリンクは、読む画像ではなく入口なので小さく出す（11.7「note の記事」）
+      const card = node.href !== undefined && isNoteArticleUrl(node.href)
+      const classes = node.large
+        ? 'sb-image sb-image--large'
+        : card
+          ? 'sb-image sb-image--card'
+          : 'sb-image'
       const img = `<img class="${classes}" src="${escapeHtml(src)}" alt="" loading="lazy" />`
       const href = node.href ? safeUrl(node.href) : null
       if (!href) return img

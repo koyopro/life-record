@@ -3615,6 +3615,11 @@ defineExpose({
   cursor: pointer;
 }
 
+/* note の記事の OGP 画像。横長なので高さの頭打ちでは縮まず、幅で抑える */
+.editor :deep(.sb-image--card) {
+  width: 400px;
+}
+
 .editor :deep(.sb-image--large) {
   width: 100%;
   /* `[[画像URL]]` は「横幅いっぱいで出す」記法なので、高さの頭打ち
