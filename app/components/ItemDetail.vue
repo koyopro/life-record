@@ -273,6 +273,56 @@ watch(
   { immediate: true },
 )
 
+/*
+ * 日記の「この日にやったこと」から移ってきたときに見せる作業記録（`?date=`。
+ * docs/03-functional-spec.md 3.3）。
+ *
+ * 記録が手元に揃ってから送る。その日の記録がまだ届いていなければ、
+ * サーバーから届くのを待つ。
+ */
+const logSection = ref<HTMLElement | null>(null)
+const todayRecord = ref<HTMLElement | null>(null)
+
+let stopHolding: (() => void) | undefined
+onBeforeUnmount(() => stopHolding?.())
+
+/** その日の記録の要素。当日の分は、記録が無くても枠がある。 */
+function recordElementOn(date: string): HTMLElement | null {
+  const past = pastSections.value.find((section) => section.date === date)
+  if (past) return recordRefs.get(past.id)?.$el ?? null
+  return date === today.value ? todayRecord.value : null
+}
+
+onMounted(() => {
+  // 分割表示の右ペインは、日記からの行き先にならない
+  const date = String(route.query.date ?? '')
+  if (props.embedded || !isAppDate(date)) return
+
+  // 位置はこちらで決める（pages/items/[id].vue の scrollToTop）。
+  // 前の画面の位置を引き継がないよう、待っている間は先頭に置く
+  window.scrollTo(0, 0)
+
+  const stopWatching = watch(
+    () => [detailStore.knows(id.value), sections.value],
+    () => {
+      if (!detailStore.knows(id.value)) return
+      const target = recordElementOn(date)
+      if (!target || !logSection.value) return
+
+      // immediate の1回目では、まだ stopWatching が入っていない
+      void nextTick(() => stopWatching())
+      stopHolding?.()
+      stopHolding = scrollToAndHold(target, logSection.value)
+
+      // 印は消す。再読み込みや「戻る」のたびに送り直さないようにする
+      const query = { ...route.query }
+      delete query.date
+      void router.replace({ query })
+    },
+    { immediate: true, flush: 'post' },
+  )
+})
+
 // --- URL（リアルタイム保存） -------------------------------------------
 
 const urlDraft = ref<string | null>(null)
@@ -675,11 +725,16 @@ function canMove(index: number, delta: -1 | 1): boolean {
 const addDate = ref<string | null>(null)
 const addDateValue = computed(() => addDate.value ?? today.value)
 
-/** 過去の記録へフォーカスするための控え（作った直後に書き始められるように）。 */
-const recordRefs = new Map<string, { focus: () => void }>()
+interface RecordRef {
+  focus: () => void
+  $el: HTMLElement
+}
+
+/** 過去の記録へフォーカスしたり、そこまで送ったりするための控え。 */
+const recordRefs = new Map<string, RecordRef>()
 
 function setRecordRef(sectionId: string, el: unknown) {
-  if (el) recordRefs.set(sectionId, el as { focus: () => void })
+  if (el) recordRefs.set(sectionId, el as RecordRef)
   else recordRefs.delete(sectionId)
 }
 
@@ -1096,7 +1151,7 @@ async function removeSection(section: SectionDto) {
         （docs/03-functional-spec.md 3.2）。過去の分は確定済みの見た目で、
         編集アイコンを押したときだけ書ける。
       -->
-      <section class="log">
+      <section ref="logSection" class="log">
         <h2 class="log__title">作業記録</h2>
 
         <!--
@@ -1113,6 +1168,7 @@ async function removeSection(section: SectionDto) {
         <ItemSectionRecord
           v-for="(section, index) in pastSections"
           :key="section.id"
+          class="log__record"
           :ref="(el) => setRecordRef(section.id, el)"
           :item-id="id"
           :section="section"
@@ -1123,7 +1179,7 @@ async function removeSection(section: SectionDto) {
           @remove="removeSection(section)"
         />
 
-        <article class="today">
+        <article ref="todayRecord" class="today">
           <header class="today__head">
             <!--
               日付は後から直せる（docs/03-functional-spec.md 3.2）。押したときだけ
@@ -1734,6 +1790,12 @@ async function removeSection(section: SectionDto) {
 .log {
   display: grid;
   gap: 1rem;
+}
+
+/* 日記から送られてきたとき、画面の上端に貼り付かないようにする */
+.log__record,
+.today {
+  scroll-margin-top: calc(0.75rem + env(safe-area-inset-top));
 }
 
 /* メモ。作業記録と同じ見出しの作りにして、並びとして読めるようにする */

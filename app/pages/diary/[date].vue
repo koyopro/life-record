@@ -6,6 +6,7 @@ import { diaryMonthPath } from '~~/shared/utils/diary-month'
 import { groupWorkedOn, PINNED_TITLE, UNTAGGED_TITLE } from '~/utils/diary-worked-on'
 import { headOf } from '~~/shared/utils/diary'
 import { startItemLinkDrag } from '~/utils/item-drag'
+import { itemRecordPath } from '~/utils/record-scroll'
 
 /**
  * 日付ごとの日記（docs/03-functional-spec.md 3.3）。
@@ -293,7 +294,7 @@ function onWorkedOnDragStart(item: ItemDto, event: DragEvent) {
             <div class="worked__row">
               <NuxtLink
                 class="worked__item"
-                :to="`/items/${record.item.id}`"
+                :to="itemRecordPath(record.item.id, date)"
                 draggable="true"
                 :aria-label="`「${record.item.title}」を本文へドラッグすると、リンクを挿入できます`"
                 @dragstart="onWorkedOnDragStart(record.item, $event)"
@@ -331,12 +332,17 @@ function onWorkedOnDragStart(item: ItemDto, event: DragEvent) {
               </button>
             </div>
 
-            <!-- その日の作業記録の冒頭だけ。続きは Item 詳細で読む -->
+            <!--
+              その日の作業記録の冒頭だけ。続きは Item 詳細で読む。
+              文章を押しても、上の行と同じくその日の記録へ移る（本文の中の
+              リンク・画像・なぞって選ぶ操作は、これまでどおり）。
+            -->
             <div v-if="record.head.text" class="worked__body">
               <ScrapboxEditor
                 view
                 :model-value="record.head.text"
                 :aria-label="`「${record.item.title}」の作業記録`"
+                @edit-request="leaveTo(itemRecordPath(record.item.id, date))"
               />
               <p v-if="record.head.truncated" class="worked__more">…</p>
             </div>
@@ -517,6 +523,11 @@ function onWorkedOnDragStart(item: ItemDto, event: DragEvent) {
   font-size: 0.875rem;
   color: var(--text-muted);
   min-width: 0;
+}
+
+/* 押せばその日の記録へ移るので、文字の上ではその形にする */
+.worked__body :deep(.editor--view) {
+  cursor: pointer;
 }
 
 .worked__more {
