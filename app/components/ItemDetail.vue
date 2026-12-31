@@ -17,7 +17,7 @@ import {
 import type { Recurrence } from '~~/shared/types/recurrence'
 import { describeRecurrence } from '~~/shared/utils/recurrence'
 import type { ItemReferenceKind } from '~/utils/item-copy'
-import { formatAppDate, isAppDate } from '~~/shared/utils/date'
+import { formatAppDate, isAppDate, shiftAppDate } from '~~/shared/utils/date'
 
 const props = defineProps<{
   itemId: string
@@ -669,11 +669,25 @@ function canMove(index: number, delta: -1 | 1): boolean {
 }
 
 /**
- * 追加する記録の日付。触るまでは当日に追従する
- * （開いたまま日付をまたいでも、既定は「今日」のまま）。
+ * 追加する記録の日付。当日の枠は常に出ているので、既定は昨日にする。
+ * 触るまでは昨日に追従する（開いたまま日付をまたいでも「昨日」のまま）。
  */
 const addDate = ref<string | null>(null)
-const addDateValue = computed(() => addDate.value ?? today.value)
+const addDateValue = computed(
+  () => addDate.value ?? shiftAppDate(today.value, -1),
+)
+
+/** 足すのはたいてい直近の数日なので、カレンダーを開かず1日ずつ動かせるようにする。 */
+function stepAddDate(days: -1 | 1) {
+  addDate.value = shiftAppDate(addDateValue.value, days)
+}
+
+/** 日付を消されたときは既定へ戻す（空のままでは足すことも動かすこともできない）。 */
+function onAddDateChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  addDate.value = isAppDate(input.value) ? input.value : null
+  input.value = addDateValue.value
+}
 
 /** 過去の記録へフォーカスするための控え（作った直後に書き始められるように）。 */
 const recordRefs = new Map<string, { focus: () => void }>()
@@ -1170,13 +1184,34 @@ async function removeSection(section: SectionDto) {
           （docs/03-functional-spec.md 3.2）。
         -->
         <div class="log__add">
-          <input
-            class="log__add-date"
-            type="date"
-            :value="addDateValue"
-            aria-label="追加する作業記録の日付"
-            @change="addDate = ($event.target as HTMLInputElement).value"
-          />
+          <div class="log__add-date">
+            <input
+              class="log__add-input"
+              type="date"
+              :value="addDateValue"
+              aria-label="追加する作業記録の日付"
+              @change="onAddDateChange"
+            />
+            <!-- 向きは日付欄の矢印キーにそろえる（上で翌日、下で前日） -->
+            <button
+              type="button"
+              class="log__add-step"
+              aria-label="前の日にする"
+              title="前の日"
+              @click="stepAddDate(-1)"
+            >
+              ▼
+            </button>
+            <button
+              type="button"
+              class="log__add-step"
+              aria-label="次の日にする"
+              title="次の日"
+              @click="stepAddDate(1)"
+            >
+              ▲
+            </button>
+          </div>
           <button
             type="button"
             class="log__add-button"
@@ -1693,16 +1728,37 @@ async function removeSection(section: SectionDto) {
   padding-top: 0.25rem;
 }
 
+/* 日付と上下のボタンで1つの入力欄に見せる */
 .log__add-date {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-height: 2.75rem;
+}
+.log__add-input {
   font: inherit;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 8px 0 0 8px;
   color: var(--text);
-  min-height: 2.75rem;
   padding: 0 0.5rem;
+}
+.log__add-step {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  width: 2.5rem;
+  padding: 0;
+  /* 続けて押したときに、ダブルタップの拡大にしない */
+  touch-action: manipulation;
+}
+.log__add-step:last-child {
+  border-radius: 0 8px 8px 0;
 }
 
 .log__add-button {

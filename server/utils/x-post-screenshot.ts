@@ -29,6 +29,15 @@ const FONT_FAMILY = "'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', sans-serif"
 export class XPostUnavailableError extends Error {}
 
 /**
+ * 同梱の Chromium の既定から外す起動の指定。
+ *
+ * `--disable-web-security` があると、別のホストへの通信に `Origin` が付かない。
+ * X はポストの中身（`tweet-result`）を `Origin` で確かめるので、403 になり
+ * ポストが出てこない。ふつうのブラウザと同じ守りのまま開く。
+ */
+const DROPPED_ARGS = ['--disable-web-security', '--allow-running-insecure-content']
+
+/**
  * ブラウザを起こす。
  *
  * Vercel では関数に同梱した Chromium、手元では入っている Chrome を使う
@@ -41,8 +50,9 @@ async function launchBrowser(): Promise<Browser> {
   if (process.env.VERCEL) {
     const { default: chromium } = await import('@sparticuz/chromium')
     chromium.setGraphicsMode = false
+    const args = chromium.args.filter((arg) => !DROPPED_ARGS.includes(arg))
     return await puppeteer.launch({
-      args: await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
+      args: await puppeteer.defaultArgs({ args, headless: 'shell' }),
       executablePath: await chromium.executablePath(),
       headless: 'shell',
     })
@@ -68,6 +78,7 @@ export async function captureXPost(page: Page, id: string): Promise<Uint8Array> 
   await page.setBypassCSP(true)
 
   const unavailable = watchUnavailable(page)
+  const refused = watchRefused(page)
   const query = new URLSearchParams({
     id,
     lang: 'ja',
@@ -81,7 +92,13 @@ export async function captureXPost(page: Page, id: string): Promise<Uint8Array> 
   })
 
   const article = await Promise.race([
-    page.waitForSelector('article', { visible: true, timeout: POST_TIMEOUT_MS }),
+    page
+      .waitForSelector('article', { visible: true, timeout: POST_TIMEOUT_MS })
+      .catch((cause) => {
+        // 待っても出なかった理由を、ログから追えるようにする
+        const reasons = refused.join(', ') || '通信の失敗なし'
+        throw new Error(`ポストが表示されませんでした（${reasons}）`, { cause })
+      }),
     unavailable,
   ])
   if (!article) throw new Error('ポストが表示されませんでした')
@@ -95,7 +112,7 @@ export async function captureXPost(page: Page, id: string): Promise<Uint8Array> 
     .waitForNetworkIdle({ idleTime: 500, timeout: MEDIA_TIMEOUT_MS })
     .catch(() => {})
 
-  return await article.screenshot({ type: 'png', omitBackground: true })
+  return await article.screenshot({ type: 'png' })
 }
 
 /** ポストの中身の応答を見張り、見られないと分かった時点で失敗する。 */
@@ -112,4 +129,20 @@ function watchUnavailable(page: Page): Promise<never> {
   // race が終わった後に落ちても、拾われない失敗にしない
   promise.catch(() => {})
   return promise
+}
+
+/** 埋め込みの中で断られた・届かなかった通信を控える。 */
+function watchRefused(page: Page): string[] {
+  const refused: string[] = []
+  const nameOf = (url: string) => {
+    const { host, pathname } = new URL(url)
+    return host + pathname
+  }
+  page.on('response', (response) => {
+    if (response.status() >= 400) refused.push(`${response.status()} ${nameOf(response.url())}`)
+  })
+  page.on('requestfailed', (request) => {
+    refused.push(`${request.failure()?.errorText} ${nameOf(request.url())}`)
+  })
+  return refused
 }
