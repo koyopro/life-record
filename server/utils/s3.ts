@@ -78,6 +78,11 @@ function readConfig(): S3Config {
   }
 }
 
+/** 保存先が設定されているか確かめる。未設定なら 503。時間のかかる用意を始める前に呼ぶ。 */
+export function assertStorageConfigured(): void {
+  readConfig()
+}
+
 let client: S3Client | undefined
 let clientBucket: string | undefined
 

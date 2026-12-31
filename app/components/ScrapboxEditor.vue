@@ -2335,17 +2335,17 @@ async function resumeEditing(at: CaretPosition, lines: string[]) {
   await activate(at.index, at.offset, next)
 }
 
-// --- X のポスト（docs/11-scrapbox-notation.md 11.7「X のポスト」） ---------
+// --- 貼った URL の画像（11.7「X のポスト」「note の記事」） ----------------
 
 const { browserOnline } = useOnline()
-/** スクショを撮っている数。続けて貼ったときにまとめて数える。 */
+/** 画像を用意している数。続けて貼ったときにまとめて数える。 */
 const capturing = ref(0)
 const captureError = ref('')
 
 /**
- * ポストのスクショを撮り、本文の URL を `[画像 URL]` に置き換える。
+ * ページを表す画像（X ならスクショ、note なら OGP 画像）を用意し、本文の URL を `[画像 URL]` に置き換える。
  *
- * 撮れなければ URL がそのまま残る。撮れるまでに URL が消されていたら、
+ * 用意できなければ URL がそのまま残る。それまでに URL が消されていたら、
  * 要らなくなったということなので何もしない。
  */
 async function captureLinkImage(url: string, index: number) {
@@ -2362,7 +2362,7 @@ async function captureLinkImage(url: string, index: number) {
   } catch (e) {
     captureError.value =
       (e as { data?: { message?: string } }).data?.message ??
-      'ポストのスクショを撮れませんでした'
+      '画像を用意できませんでした'
     return
   } finally {
     capturing.value -= 1
@@ -2589,8 +2589,8 @@ function onPaste(event: ClipboardEvent) {
   }
 
   /*
-   * 空の行に X のポストの URL を貼ったら、スクショを撮って画像にする。
-   * URL はブラウザに任せてそのまま入れ、撮れてから置き換える。
+   * 空の行に X のポストや note の記事の URL を貼ったら、画像にする。
+   * URL はブラウザに任せてそのまま入れ、用意できてから置き換える。
    */
   const imageUrl = text && readsNotation ? imageUrlFromPaste(text, activeText.value) : null
   if (imageUrl && browserOnline.value) {
@@ -2842,7 +2842,7 @@ defineExpose({
         {{ images.errorMessage.value }}
       </span>
       <span v-if="capturing > 0" class="editor__status" role="status">
-        ポストのスクショを撮っています…
+        リンク先の画像を用意しています…
       </span>
       <span v-else-if="captureError" class="editor__error" role="alert">
         {{ captureError }}
@@ -3608,6 +3608,11 @@ defineExpose({
      縮む（全体が見える。切り取りはしない）。
      頭打ちは埋め込み（`[URL]`）の高さと同じ値。本文の中で背が揃う */
   max-height: var(--sb-media-max-h);
+}
+
+/* リンクつきの画像は、押すと拡大ではなくリンク先へ移る */
+.editor :deep(a .sb-image) {
+  cursor: pointer;
 }
 
 .editor :deep(.sb-image--large) {
