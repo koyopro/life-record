@@ -3602,7 +3602,7 @@ defineExpose({
 .editor :deep(.sb-image) {
   /* 横長の画像は高さの頭打ちでは縮まないので、幅でも抑える。
      狭い画面では画面の幅まで。小さい画像は引き伸ばさない */
-  max-width: min(100%, 400px);
+  max-width: min(100%, 500px);
   /* 押すと拡大する（onLineClick）。押せることが分かるようにする */
   cursor: zoom-in;
   /* 縦長の画像が場所を取りすぎないよう、高さで頭打ちにする。
