@@ -95,7 +95,7 @@ export async function captureXPost(page: Page, id: string): Promise<Uint8Array> 
     .waitForNetworkIdle({ idleTime: 500, timeout: MEDIA_TIMEOUT_MS })
     .catch(() => {})
 
-  return await article.screenshot({ type: 'png', omitBackground: true })
+  return await article.screenshot({ type: 'png' })
 }
 
 /** ポストの中身の応答を見張り、見られないと分かった時点で失敗する。 */
