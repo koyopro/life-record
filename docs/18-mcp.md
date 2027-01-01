@@ -44,6 +44,7 @@ OAuth で守る（[19-auth.md](19-auth.md) 19.4）。コネクタは認証を「
 | `update_work_log` | 作業記録1件の本文・日付を置き換える |
 | `get_diary` | その日の日記と、その日に作業したタスク |
 | `list_diaries` | 日記の一覧 |
+| `list_x_posts` | 自分の X のポストを期間で引く（18.6） |
 | `write_diary` | 日記に書く。既定は追記（`mode: replace` で置き換え） |
 
 決めごと:
@@ -55,6 +56,13 @@ OAuth で守る（[19-auth.md](19-auth.md) 19.4）。コネクタは認証を「
   消さないようにするため
 - 作業記録は1つのタスクにつき1日1件（[03-functional-spec.md](03-functional-spec.md) 3.2）。
   `add_work_log` はその日の最後の記録に書き足す
+
+- **X のポスト・note の記事の URL だけの行は、書き足すときに画像へ置き換える**
+  （`add_work_log` と `write_diary` の追記）。画面で貼ったときと同じ見た目にするため
+  （[11-scrapbox-notation.md](11-scrapbox-notation.md) 11.7）。画像にできなければ URL の
+  まま書き、`linkImageFailures` で理由を返す。元からある本文と、本文を丸ごと置き換える
+  ツール（`update_work_log`・`write_diary` の `replace`）では置き換えない。URL のまま
+  残してあるものまで変えてしまうため
 
 画面はサーバーから定期的に取り直すので、Claude が書いた内容は次の同期で画面にも出る。
 
@@ -86,3 +94,24 @@ claude mcp add --transport http life-record "https://<ホスト>/mcp"
 `.env` に `AUTH_SECRET` と `AUTH_PASSWORD_HASH` を入れて `npm run dev` し、
 `http://localhost:3000/mcp` に MCP Inspector（`npx @modelcontextprotocol/inspector`）などで繋ぐ
 （OAuth の許可画面が開く）。ツールの振る舞いは `tests/mcp.spec.ts`、認証は `tests/auth.spec.ts` で押さえている。
+
+## 18.6 自分の X のポストを引く
+
+その日の投稿を作業記録へ自動でまとめるために、自分のポストの一覧を返す
+（`GET /api/x-posts?from=YYYY-MM-DD&to=YYYY-MM-DD`、MCP では `list_x_posts`）。
+
+- x.com はログインしていないと一覧を出さないので、公式の **X API** を使う
+- 引くのは `X_USERNAME` のアカウントだけ。返信とリポストは含まない
+- 読んだ件数に応じて課金される（2026年10月時点の料金表で、ポスト1件 $0.005、
+  ユーザーの照会1回 $0.010）。使いすぎないよう、1回に500件までで止める
+
+設定（Vercel の環境変数）:
+
+| 名前 | 値 |
+|---|---|
+| `X_BEARER_TOKEN` | X の開発者ポータルで作ったアプリの Bearer Token |
+| `X_USERNAME` | 自分のユーザー名（`@` は要らない） |
+
+未設定なら 503 を返すだけで、ほかの機能には影響しない。
+
+note の記事の一覧は、公開の RSS（`https://note.com/<ユーザー>/rss`）で足りるので持たない。

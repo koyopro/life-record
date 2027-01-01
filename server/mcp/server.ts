@@ -4,9 +4,12 @@ import { z } from 'zod'
 import { ITEM_STATUSES, type ItemDetailDto, type ItemDto } from '../../shared/types/item'
 import type { DiaryDetailDto, DiaryDto, DiarySummaryDto } from '../../shared/types/diary'
 import type { Fetched } from '../../shared/types/fetched'
+import type { LinkImageDto } from '../../shared/types/image'
 import type { SearchHit } from '../../shared/types/search'
 import { PICKER_TAG_COLORS, TAG_COLORS, normalizeTagName, type TagDto } from '../../shared/types/tag'
 import { APP_TIME_ZONE, toAppDate } from '../../shared/utils/date'
+import type { XPostDto } from '../../shared/types/x-post'
+import { embedLinkImages, linkImageUrlsIn } from '../../shared/utils/link-image-url'
 import { orderByNames, sortByColorGroup } from '../../shared/utils/tag-order'
 
 /**
@@ -37,10 +40,14 @@ function json(value: unknown): CallToolResult {
 
 /** API のエラーを、Claude が読んで直せる形で返す。 */
 function failure(error: unknown): CallToolResult {
+  return { isError: true, content: [{ type: 'text', text: messageOf(error) }] }
+}
+
+function messageOf(error: unknown): string {
   const e = error as { data?: { message?: string }; message?: string; statusCode?: number }
   const message = e?.data?.message ?? e?.message ?? String(error)
   const status = e?.statusCode ? ` (HTTP ${e.statusCode})` : ''
-  return { isError: true, content: [{ type: 'text', text: `${message}${status}` }] }
+  return `${message}${status}`
 }
 
 async function run(fn: () => Promise<unknown>): Promise<CallToolResult> {
@@ -105,6 +112,44 @@ export function appendText(current: string, addition: string): string {
   if (!current.trim()) return addition
   return `${current.replace(/\s+$/, '')}\n${addition}`
 }
+
+/** 画像にできず、URL のまま残したもの。 */
+interface LinkImageFailure {
+  url: string
+  error: string
+}
+
+/**
+ * 書き足す本文のうち、X のポスト・note の記事の URL だけの行を画像に置き換える。
+ * 画面で貼ったときと同じ結果にする（docs/11-scrapbox-notation.md 11.7）。
+ *
+ * 画像にできなくても書き込みは止めず、URL のまま残して理由を返す。
+ */
+async function withLinkImages(
+  api: ApiCall,
+  text: string,
+): Promise<{ text: string; failures: LinkImageFailure[] }> {
+  const paths = new Map<string, string>()
+  const failures: LinkImageFailure[] = []
+  // 1枚ごとにブラウザを起こすので、メモリを使いすぎないよう順に作る
+  for (const url of linkImageUrlsIn(text)) {
+    try {
+      const { path } = await api<LinkImageDto>('/api/link-images', { method: 'POST', body: { url } })
+      paths.set(url, path)
+    } catch (error) {
+      failures.push({ url, error: messageOf(error) })
+    }
+  }
+  return { text: embedLinkImages(text, paths), failures }
+}
+
+/** 画像にできなかった URL があれば、結果に添える。 */
+function withFailures<T extends object>(result: T, failures: LinkImageFailure[]) {
+  return failures.length ? { ...result, linkImageFailures: failures } : result
+}
+
+const LINK_IMAGE_NOTE =
+  'X のポスト・note の記事の URL だけの行は、自動でリンクつきの画像になる（1件に数秒〜十数秒かかる。できなければ URL のまま残り、linkImageFailures で返る）。'
 
 export function createMcpServer(api: ApiCall, now: Date = new Date()): McpServer {
   const today = toAppDate(now)
@@ -352,7 +397,8 @@ export function createMcpServer(api: ApiCall, now: Date = new Date()): McpServer
     {
       title: '作業記録を書き足す',
       description:
-        'タスクのその日の作業記録に書き足す。その日の記録がすでにあれば末尾に追記し、無ければ作る（1日1件にまとめる）。',
+        'タスクのその日の作業記録に書き足す。その日の記録がすでにあれば末尾に追記し、無ければ作る（1日1件にまとめる）。' +
+        LINK_IMAGE_NOTE,
       inputSchema: {
         itemId: z.string().uuid(),
         body: z.string().min(1).describe('書き足す本文（Scrapbox 記法）'),
@@ -362,16 +408,23 @@ export function createMcpServer(api: ApiCall, now: Date = new Date()): McpServer
     ({ itemId, body, date }) =>
       run(async () => {
         const day = date ?? today
+        // 画像を作るのに時間がかかるので、今の本文を読む前に済ませる（間の編集を消さない）
+        const { text, failures } = await withLinkImages(api, body)
         const { data: item } = await api<Fetched<ItemDetailDto>>(`/api/items/${itemId}`)
         // 同じ日に複数あるときは最後の1件が当日の枠（docs/03-functional-spec.md 3.2）
         const existing = item.sections.filter((s) => s.date === day).at(-1)
         if (existing) {
-          return await api(`/api/sections/${existing.id}`, {
+          const updated = await api<object>(`/api/sections/${existing.id}`, {
             method: 'PATCH',
-            body: { body: appendText(existing.body, body) },
+            body: { body: appendText(existing.body, text) },
           })
+          return withFailures(updated, failures)
         }
-        return await api('/api/sections', { method: 'POST', body: { itemId, date: day, body } })
+        const created = await api<object>('/api/sections', {
+          method: 'POST',
+          body: { itemId, date: day, body: text },
+        })
+        return withFailures(created, failures)
       }),
   )
 
@@ -426,7 +479,8 @@ export function createMcpServer(api: ApiCall, now: Date = new Date()): McpServer
     {
       title: '日記を書く',
       description:
-        'その日の日記に書く。mode=append（既定）は末尾に書き足す。mode=replace は全体を置き換える（空にすると日記が消える）。',
+        'その日の日記に書く。mode=append（既定）は末尾に書き足す。mode=replace は全体を置き換える（空にすると日記が消える）。' +
+        `append では、${LINK_IMAGE_NOTE}`,
       inputSchema: {
         body: z.string(),
         date: DATE.optional().describe('既定は今日'),
@@ -438,12 +492,29 @@ export function createMcpServer(api: ApiCall, now: Date = new Date()): McpServer
       run(async () => {
         const day = date ?? today
         let next = body
+        let failures: LinkImageFailure[] = []
         if ((mode ?? 'append') === 'append') {
+          const added = await withLinkImages(api, body)
+          failures = added.failures
           const { data: current } = await api<Fetched<DiaryDetailDto>>(`/api/diaries/${day}`)
-          next = appendText(current.body, body)
+          next = appendText(current.body, added.text)
         }
-        return await api<DiaryDto>(`/api/diaries/${day}`, { method: 'PUT', body: { body: next } })
+        const saved = await api<DiaryDto>(`/api/diaries/${day}`, { method: 'PUT', body: { body: next } })
+        return withFailures(saved, failures)
       }),
+  )
+
+  server.registerTool(
+    'list_x_posts',
+    {
+      title: '自分の X のポスト',
+      description:
+        '利用者自身の X のポストを、期間（両端を含む、日本時間）で古い順に返す。返信とリポストは含まない。' +
+        '読んだ件数に応じて課金されるので、要る期間だけを指定する。',
+      inputSchema: { from: DATE, to: DATE.optional().describe('既定は from と同じ日') },
+      annotations: { readOnlyHint: true },
+    },
+    ({ from, to }) => run(() => api<XPostDto[]>('/api/x-posts', { query: { from, to: to ?? from } })),
   )
 
   return server
