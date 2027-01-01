@@ -13,7 +13,7 @@ import {
   shiftAppMonth,
   toAppDate,
 } from '~~/shared/utils/date'
-import { diaryMonthPath } from '~~/shared/utils/diary-month'
+import { RETROSPECTIVE_TAG, diaryMonthPath, retrospectiveNote } from '~~/shared/utils/diary-month'
 import { buildItemDraft } from '~/utils/item-draft'
 import { writeToClipboard } from '~/utils/clipboard'
 
@@ -154,8 +154,8 @@ const createFailed = ref<string | null>(null)
 /**
  * この月の振り返りタスクを作る。
  *
- * 題とリンクを毎回打つのを省くためだけの近道で、専用の構造は持たない。
- * できるのは「メモの1行目にこの月へのリンクが入った、ただのタスク」で、
+ * 題・見出し・リンクを毎回打つのを省くためだけの近道で、専用の構造は持たない。
+ * できるのは「メモに見出しとこの月へのリンクが入った、ただのタスク」で、
  * 手で作ったものと区別はない。
  *
  * 「振り返り」のタグを付けておく。月をまたいで振り返りだけを並べて
@@ -170,7 +170,7 @@ async function createRetrospective() {
 
   try {
     const title = `${formatAppMonth(month.value)}の振り返り`
-    const input = `${title} #振り返り ^なし`
+    const input = `${title} #${RETROSPECTIVE_TAG} ^なし`
     const built = buildItemDraft(input)
     if ('error' in built) {
       createFailed.value = built.error
@@ -178,10 +178,11 @@ async function createRetrospective() {
     }
 
     const { draft } = built
+    const note = retrospectiveNote(month.value, itemStore.items.value)
     await itemStore.create(draft, input)
-    // リンクはメモに置く。日付を持たない「このタスクが何の話か」であって、
+    // 見出しとリンクはメモに置く。日付を持たない「このタスクが何の話か」であって、
     // その日にやったことではないため（docs/02-data-model.md 2.3）
-    await itemStore.patch([draft.id], { note: `[${path.value}]` })
+    await itemStore.patch([draft.id], { note })
 
     await navigateTo(`/items/${draft.id}`)
   } catch {
