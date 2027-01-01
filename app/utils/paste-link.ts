@@ -1,4 +1,5 @@
 import { isIframeUrl } from '~~/shared/utils/scrapbox/parse'
+import { isNoteArticleUrl } from '~~/shared/utils/note-article'
 import { xPostIdFromUrl } from '~~/shared/utils/x-post'
 
 /**
@@ -28,8 +29,8 @@ export function bracketPastedUrl(pasted: string, lineContent: string): string | 
 }
 
 /**
- * 貼ったものが画像に置き換える URL（いまは X のポスト）なら、その URL を返す。
- * 違えば null（docs/11-scrapbox-notation.md 11.7「X のポスト」）。
+ * 貼ったものが画像に置き換える URL（X のポスト・note の記事）なら、その URL を返す。
+ * 違えば null（docs/11-scrapbox-notation.md 11.7「X のポスト」「note の記事」）。
  *
  * 上と同じく、空の行に URL だけを貼ったときに限る。文章の途中の URL が
  * 大きな画像に変わると、文が割れて読めない。
@@ -38,5 +39,5 @@ export function imageUrlFromPaste(pasted: string, lineContent: string): string |
   if (lineContent.trim() !== '') return null
 
   const value = pasted.trim()
-  return xPostIdFromUrl(value) ? value : null
+  return xPostIdFromUrl(value) || isNoteArticleUrl(value) ? value : null
 }

@@ -41,8 +41,14 @@ export interface ImageUploadDto {
   contentType: string
 }
 
+/** 貼った URL のページを表す画像の中身。 */
+export interface LinkImageContent {
+  body: Uint8Array
+  contentType: string
+}
+
 /** 貼った URL から作った画像（`POST /api/link-images`）。 */
 export interface LinkImageDto {
-  /** 本文に書くパス（`/images/<ID>.png`）。 */
+  /** 本文に書くパス（`/images/<ID>.<拡張子>`）。 */
   path: string
 }
