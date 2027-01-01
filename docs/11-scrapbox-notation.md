@@ -792,6 +792,7 @@ https://x.com/xjuka/status/2137831855143673864?s=20
 - 「画像は Function を通さない」の例外。撮る場所がサーバーなので避けられない
 - サーバーに日本語の書体が無いので、撮るときに Google Fonts の Noto Sans を当てる
 - 手元の開発では、入っている Chrome を使う（場所は `CHROME_PATH` で変えられる）
+- MCP で書き足したときも、URL だけの行は同じように置き換わる（[18-mcp.md](18-mcp.md) 18.3）
 
 ### note の記事
 

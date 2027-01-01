@@ -54,6 +54,7 @@ describe('MCP サーバー', () => {
       'list_diaries',
       'list_items',
       'list_tags',
+      'list_x_posts',
       'reorder_tags',
       'search',
       'set_item_tags',
@@ -125,6 +126,57 @@ describe('MCP サーバー', () => {
     await client.callTool({ name: 'write_diary', arguments: { body: '全部', date: '2026-11-01', mode: 'replace' } })
     expect(calls).toHaveLength(1)
     expect(calls[0]!.body).toEqual({ body: '全部' })
+  })
+
+  describe('X・note の URL', () => {
+    const ITEM = '11111111-1111-4111-8111-111111111111'
+    const X = 'https://x.com/xjuka/status/2137831855143673864'
+    const IMAGE = '/images/1cd32410-111a-47c0-8c63-436a42f376d6.png'
+
+    it('URL だけの行を画像にして書き足し、元からある本文は変えない', async () => {
+      const { api, calls } = fakeApi({
+        'POST /api/link-images': { path: IMAGE },
+        [`GET /api/items/${ITEM}`]: fetched({
+          sections: [{ id: 's1', date: '2026-11-17', body: X }],
+        }),
+        'PATCH /api/sections/s1': { id: 's1' },
+      })
+      const client = await connect(api)
+      const result = await client.callTool({
+        name: 'add_work_log',
+        arguments: { itemId: ITEM, body: `投稿した\n ${X}\n参考: ${X}` },
+      })
+      expect(calls.map((c) => c.path)).toEqual([
+        '/api/link-images',
+        `/api/items/${ITEM}`,
+        '/api/sections/s1',
+      ])
+      expect(calls[0]!.body).toEqual({ url: X })
+      expect(calls.at(-1)!.body).toEqual({
+        body: `${X}\n投稿した\n [${IMAGE} ${X}]\n参考: ${X}`,
+      })
+      expect(JSON.parse(textOf(result))).toEqual({ id: 's1' })
+    })
+
+    it('画像にできなければ URL のまま書き、理由を返す', async () => {
+      const { api, calls } = fakeApi({
+        'GET /api/diaries/2026-11-17': fetched({ body: '' }),
+        'PUT /api/diaries/2026-11-17': { date: '2026-11-17' },
+      })
+      const client = await connect(api)
+      const result = await client.callTool({ name: 'write_diary', arguments: { body: X } })
+      expect(calls.at(-1)!.body).toEqual({ body: X })
+      expect(JSON.parse(textOf(result)).linkImageFailures).toEqual([
+        { url: X, error: 'POST /api/link-images は未定義 (HTTP 404)' },
+      ])
+    })
+  })
+
+  it('X のポストは、to を省くとその日だけを引く', async () => {
+    const { api, calls } = fakeApi({ 'GET /api/x-posts': [] })
+    const client = await connect(api)
+    await client.callTool({ name: 'list_x_posts', arguments: { from: '2026-11-16' } })
+    expect(calls[0]!.query).toEqual({ from: '2026-11-16', to: '2026-11-16' })
   })
 
   it('期限を日本時間で API へ渡す', async () => {

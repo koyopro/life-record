@@ -1,6 +1,5 @@
 import { isIframeUrl } from '~~/shared/utils/scrapbox/parse'
-import { isNoteArticleUrl } from '~~/shared/utils/note-article'
-import { xPostIdFromUrl } from '~~/shared/utils/x-post'
+import { isLinkImageUrl } from '~~/shared/utils/link-image-url'
 
 /**
  * 貼り付けた文字列を `[URL]` に変えるなら、その文字列を返す。変えないなら null
@@ -39,5 +38,5 @@ export function imageUrlFromPaste(pasted: string, lineContent: string): string |
   if (lineContent.trim() !== '') return null
 
   const value = pasted.trim()
-  return xPostIdFromUrl(value) || isNoteArticleUrl(value) ? value : null
+  return isLinkImageUrl(value) ? value : null
 }
