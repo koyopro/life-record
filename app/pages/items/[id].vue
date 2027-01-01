@@ -9,7 +9,11 @@
  * 分量を書くので、既定の 40rem では PC で入力欄が狭い。分割表示の
  * 詳細（76rem から一覧の 22rem を引いた残り）ともおおむね揃う。
  */
-definePageMeta({ wide: 'reading' })
+definePageMeta({
+  wide: 'reading',
+  // 見せる作業記録が決まっているときは、先頭へ戻さない（ItemDetail が送る）
+  scrollToTop: (to) => !to.query.date,
+})
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
